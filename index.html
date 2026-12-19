@@ -2285,8 +2285,6 @@
   function liveBoot() {
     if (window.CW_WEB) {          /* 정적 웹(서버 없음) 빌드: 요청 자체를 보내지 않는다 */
       LIVE.mode = 'nobackend';
-      var lb0 = $('#locateBar');
-      if (lb0) lb0.hidden = true;
       paintLive();
       return;
     }
@@ -2302,8 +2300,6 @@
         paintLive();
       }).catch(function () {
         LIVE.mode = 'nobackend';
-        var lb1 = $('#locateBar');
-        if (lb1) lb1.hidden = true;
         paintLive();
       });
     }
@@ -2929,11 +2925,124 @@
   }
 
   /* ── 첫 화면: 내 위치 찾기 ─────────────── */
-  var MLOC = { busy: false, state: 'idle', results: [], placeName: '', message: '', complete: true };
+  var MLOC = { busy: false, state: 'idle', results: [], placeName: '', message: '', complete: true, web: false };
 
   function mlocReset() {
-    MLOC.state = 'idle'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
+    MLOC.state = 'idle'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true; MLOC.web = false;
     renderLocate();
+  }
+
+  function isNoBackend() { return !!(window.CW_WEB || LIVE.mode === 'nobackend'); }
+
+  function locCoordName(lat, lng) {
+    return '좌표(' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + ')';
+  }
+
+  function placeNameShort(parts) {
+    /* 횡단보도 이름 24자 제한에 맞게 뒤쪽 항목(동·도로명)부터 덜어 낸다 */
+    var base = [];
+    parts.forEach(function (v) {
+      var s = String(v || '').trim();
+      if (!s || base.indexOf(s) >= 0) return;
+      base.push(s);
+    });
+    if (!base.length) return '';
+    var variants = [];
+    if (base.length === 4) {
+      variants.push([base[0], base[1], base[2], base[3]], [base[0], base[1], base[3]], [base[0], base[1], base[2]]);
+    } else {
+      variants.push(base.slice());
+    }
+    for (var n = base.length - 1; n >= 1; n--) variants.push(base.slice(0, n));
+    for (var i = 0; i < variants.length; i++) {
+      var s2 = variants[i].join(' ') + ' 부근';
+      if (s2.length <= 24) return s2;
+    }
+    return base[0].slice(0, 22) + ' 부근';
+  }
+
+  function nominatimPlaceName(d, lat, lng) {
+    var a = (d && d.address) || {};
+    var pick = function () {
+      for (var i = 0; i < arguments.length; i++) {
+        var v = arguments[i];
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      return '';
+    };
+    var province = pick(a.province, a.state);
+    var city = pick(a.city);
+    var sido = '';
+    if (province && city && province.indexOf(city) >= 0) sido = city;   /* '전남광주통합특별시'·'광주' → '광주' */
+    else if (province) sido = province;
+    else if (city) sido = city;
+    var cd = pick(a.city_district);
+    var sigungu = pick(a.borough, a.county, a.district, /(구|군|시)$/.test(cd) ? cd : '');
+    if (!sigungu && city && city !== sido) sigungu = city;
+    var dong = pick(a.suburb, a.quarter, cd, a.neighbourhood, a.village, a.hamlet);
+    if (dong === sigungu) dong = '';
+    var road = pick(a.road, a.pedestrian, a.footway, a.path);
+    var name = placeNameShort([sido, sigungu, dong, road]);
+    if (name) return name;
+    var dn = (d && d.display_name) ? String(d.display_name).split(',').map(function (s) { return s.trim(); }).filter(function (s) {
+      return s && !/^\d{5}$/.test(s) && s !== '대한민국';
+    }) : [];
+    if (dn.length) {
+      name = placeNameShort(dn.slice(0, 3));
+      if (name) return name;
+    }
+    return locCoordName(lat, lng);
+  }
+
+  function webLocate() {
+    if (!navigator.geolocation) {
+      MLOC.busy = false; MLOC.web = true; MLOC.state = 'error';
+      MLOC.message = '이 브라우저에서는 위치 기능을 쓸 수 없어요.';
+      renderLocate();
+      return;
+    }
+    MLOC.busy = true; MLOC.web = true; MLOC.state = 'loading';
+    MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
+    renderLocate();
+    unlockAudio(); softClick();
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var lat = pos.coords.latitude;
+      var lng = pos.coords.longitude;
+      var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat.toFixed(6) +
+        '&lon=' + lng.toFixed(6) + '&zoom=17&accept-language=ko';
+      var finish = function (name) {
+        MLOC.busy = false;
+        MLOC.state = 'empty';
+        MLOC.placeName = name;
+        MLOC.message = '';
+        renderLocate();
+      };
+      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 6000) : null;
+      fetch(url, ctl ? { signal: ctl.signal, headers: { 'Accept': 'application/json' } } : { headers: { 'Accept': 'application/json' } })
+        .then(function (r) {
+          if (timer) clearTimeout(timer);
+          if (!r.ok) throw new Error('nominatim ' + r.status);
+          return r.json();
+        })
+        .then(function (d) { finish(nominatimPlaceName(d, lat, lng)); })
+        .catch(function () {
+          if (timer) clearTimeout(timer);
+          finish(locCoordName(lat, lng));
+        });
+    }, function (err) {
+      MLOC.busy = false;
+      MLOC.state = 'error';
+      var code = err && err.code;
+      if (code === 1) {
+        MLOC.message = '위치 권한이 꺼져 있어요. 주소창의 사이트 설정에서 위치를 허용한 뒤 다시 눌러 주세요.';
+      } else if (code === 3) {
+        MLOC.message = '위치를 찾는 데 시간이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.';
+      } else {
+        MLOC.message = '지금은 위치를 가져올 수 없어요. 기기의 위치(GPS)를 켜고 다시 시도해 주세요.';
+      }
+      renderLocate();
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   }
 
   function goFindByName() {
@@ -3040,12 +3149,45 @@
       return;
     }
 
+    if (MLOC.state === 'empty' && MLOC.web && MLOC.placeName) {
+      /* 웹(PWA) 버전: GPS 위치 + 저장된 주기 시뮬레이션 */
+      var wp = document.createElement('p');
+      wp.className = 'loc-msg';
+      var wb = document.createElement('b');
+      wb.textContent = MLOC.placeName;
+      wp.appendChild(wb);
+      wp.appendChild(document.createTextNode(' · 웹 버전은 이 위치에 저장된 주기로 타이머를 계산해요. 서울·울산·제주 실시간 신호는 앱(Pickle 미니앱)에서 연동돼요.'));
+      body.appendChild(wp);
+      var wadd = document.createElement('button');
+      wadd.type = 'button';
+      wadd.className = 'loc-add';
+      wadd.textContent = '이 위치로 횡단보도 추가';
+      wadd.addEventListener('click', function () { addPlaceIntersection(MLOC.placeName); });
+      body.appendChild(wadd);
+      var wagain = document.createElement('button');
+      wagain.type = 'button';
+      wagain.className = 'loc-alt';
+      wagain.textContent = '다시 찾기 →';
+      wagain.addEventListener('click', mainLocate);
+      body.appendChild(wagain);
+      return;
+    }
+
     /* empty / error */
     var m = document.createElement('p');
     m.className = 'loc-msg';
     m.textContent = MLOC.message || '이 위치 주변에는 실시간 신호 교차로가 없어요.';
     body.appendChild(m);
     if (!MLOC.message && MLOC.complete === false) m.textContent = '교차로 목록을 받는 중이에요. 잠시 뒤 다시 찾아 주세요.';
+    if (isNoBackend() || MLOC.web) {
+      var retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'loc-alt';
+      retry.textContent = '다시 찾기 →';
+      retry.addEventListener('click', mainLocate);
+      body.appendChild(retry);
+      return;
+    }
     var alt = document.createElement('button');
     alt.type = 'button';
     alt.className = 'loc-alt';
@@ -3056,19 +3198,14 @@
 
   function mainLocate() {
     if (MLOC.busy) return;
-    if (window.CW_WEB || LIVE.mode === 'nobackend') {
-      MLOC.state = 'error';
-      MLOC.message = '앱에서 열면 내 위치로 교차로를 찾을 수 있어요.';
-      renderLocate();
-      return;
-    }
+    if (isNoBackend()) { webLocate(); return; }
     if (!navigator.geolocation) {
       MLOC.state = 'error';
       MLOC.message = '이 기기에서는 위치를 쓸 수 없습니다.';
       renderLocate();
       return;
     }
-    MLOC.busy = true; MLOC.state = 'loading'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
+    MLOC.busy = true; MLOC.web = false; MLOC.state = 'loading'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
     renderLocate();
     unlockAudio(); softClick();
     navigator.geolocation.getCurrentPosition(function (pos) {
