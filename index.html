@@ -2932,6 +2932,7 @@
     ix.green = gVal;
     ix.red = rVal;
     store.set(K.ix(ix.id), JSON.stringify(ix));
+    attachCoordsToIx(ix);
     store.set(K.sync(ix.id), JSON.stringify({ p: fp, t: now }));
     lastSec = null;
     lastPhase = fp === 'g' ? 'green' : 'red';
@@ -3427,11 +3428,112 @@
   }
 
   /* ── 첫 화면: 내 위치 찾기 ─────────────── */
-  var MLOC = { busy: false, state: 'idle', results: [], placeName: '', message: '', complete: true, web: false };
+  var MATCH_RADIUS_M = 60;        /* 저장된 신호등 자동 인식 반경(m) */
+  var AUTO_LOCATE_GAP_MS = 15000; /* 조용한 자동 위치 확인 최소 간격 */
+  var lastCoords = null;          /* 가장 최근 GPS 좌표 { lat, lng, at } */
+  var lastAutoLocateAt = 0;
+  var pageHiddenAt = 0;
+  var MLOC = { busy: false, state: 'idle', results: [], placeName: '', message: '', complete: true, web: false,
+               lat: null, lng: null, match: null, skipMatchOnce: false };
 
   function mlocReset() {
     MLOC.state = 'idle'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true; MLOC.web = false;
+    MLOC.lat = null; MLOC.lng = null; MLOC.match = null;
     renderLocate();
+  }
+
+  /* 두 위경도 사이 거리(m) — Haversine */
+  function distMeters(lat1, lng1, lat2, lng2) {
+    var R = 6371000;
+    var rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad;
+    var dLng = (lng2 - lng1) * rad;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    if (s > 1) s = 1;
+    return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+
+  function rememberCoords(lat, lng) {
+    var a = Number(lat), b = Number(lng);
+    if (!isFinite(a) || !isFinite(b)) return null;
+    lastCoords = { lat: a, lng: b, at: Date.now() };
+    MLOC.lat = a;
+    MLOC.lng = b;
+    return lastCoords;
+  }
+
+  /* 저장된 횡단보도 중 반경 60m 안에서 가장 가까운 곳 */
+  function nearestSavedIx(lat, lng, maxM) {
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < ixList.length; i++) {
+      var ix = ixList[i];
+      if (typeof ix.lat !== 'number' || typeof ix.lng !== 'number') continue;
+      if (!isFinite(ix.lat) || !isFinite(ix.lng)) continue;
+      var d = distMeters(lat, lng, ix.lat, ix.lng);
+      if (d <= maxM && d < bestD) { best = ix; bestD = d; }
+    }
+    return best ? { ix: best, d: bestD } : null;
+  }
+
+  function switchToIx(ix) {
+    if (!ix) return false;
+    if (selId === ix.id) return false;
+    selId = ix.id;
+    store.set(K.sel, selId);
+    lastSec = null;
+    lastPhase = null;
+    spotIdx = 0;
+    listEditId = '';
+    if (timeEditOpen && timeEditIx !== ix.id) closeTimeEditor();
+    if (meas.open && meas.ixId !== ix.id) closeMeasure();
+    renderList();
+    renderChips();
+    renderSpot();
+    render();
+    paintLive();
+    if (isApiIx(ix)) pollLive(true);
+    return true;
+  }
+
+  function matchToastText(ix, d) {
+    return '📍 저장된 신호등으로 자동 전환: ' + ix.name + ' (' + Math.max(0, Math.round(d)) + 'm)';
+  }
+
+  /* 현재 좌표가 저장된 신호등 반경 60m 안이면 자동 전환 */
+  function checkProximity(lat, lng, opts) {
+    opts = opts || {};
+    var hit = nearestSavedIx(lat, lng, MATCH_RADIUS_M);
+    if (!hit) return null;
+    var already = (selId === hit.ix.id);
+    switchToIx(hit.ix);
+    if (!opts.quiet || !already) showToast(matchToastText(hit.ix, hit.d));
+    return hit;
+  }
+
+  /* ⏱ 시간 재기 저장 직후 좌표 붙이기: 최근 GPS가 있으면 바로, 없으면 조용히 한 번 확인 */
+  function attachCoordsToIx(ix) {
+    if (!ix) return;
+    var apply = function (lat, lng) {
+      var a = Number(lat), b = Number(lng);
+      if (!isFinite(a) || !isFinite(b)) return false;
+      if (ixList.indexOf(ix) < 0) return false;
+      ix.lat = a; ix.lng = b;
+      store.set(K.ix(ix.id), JSON.stringify(ix));
+      return true;
+    };
+    if (lastCoords && (Date.now() - lastCoords.at) <= 120000) {
+      apply(lastCoords.lat, lastCoords.lng);
+      return;
+    }
+    if (!navigator.geolocation) return;
+    try {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        rememberCoords(pos.coords.latitude, pos.coords.longitude);
+        apply(lastCoords.lat, lastCoords.lng);
+      }, function () {}, { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 });
+    } catch (e) {}
   }
 
   function isNoBackend() { return !!(window.CW_WEB || LIVE.mode === 'nobackend'); }
@@ -3496,6 +3598,24 @@
     return locCoordName(lat, lng);
   }
 
+  function reverseGeocodeName(lat, lng, cb) {
+    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat.toFixed(6) +
+      '&lon=' + lng.toFixed(6) + '&zoom=17&accept-language=ko';
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 6000) : null;
+    fetch(url, ctl ? { signal: ctl.signal, headers: { 'Accept': 'application/json' } } : { headers: { 'Accept': 'application/json' } })
+      .then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error('nominatim ' + r.status);
+        return r.json();
+      })
+      .then(function (d) { cb(nominatimPlaceName(d, lat, lng)); })
+      .catch(function () {
+        if (timer) clearTimeout(timer);
+        cb(locCoordName(lat, lng));
+      });
+  }
+
   function webLocate() {
     if (!navigator.geolocation) {
       MLOC.busy = false; MLOC.web = true; MLOC.state = 'error';
@@ -3504,14 +3624,22 @@
       return;
     }
     MLOC.busy = true; MLOC.web = true; MLOC.state = 'loading';
-    MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
+    MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true; MLOC.match = null; MLOC.skipMatchOnce = false;
     renderLocate();
     unlockAudio(); softClick();
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude;
       var lng = pos.coords.longitude;
-      var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat.toFixed(6) +
-        '&lon=' + lng.toFixed(6) + '&zoom=17&accept-language=ko';
+      rememberCoords(lat, lng);
+      var hit = checkProximity(lat, lng, { quiet: false });
+      if (hit) {
+        MLOC.busy = false;
+        MLOC.state = 'matched';
+        MLOC.match = { id: hit.ix.id, name: hit.ix.name, d: hit.d };
+        MLOC.placeName = '';
+        renderLocate();
+        return;
+      }
       var finish = function (name) {
         MLOC.busy = false;
         MLOC.state = 'empty';
@@ -3519,19 +3647,7 @@
         MLOC.message = '';
         renderLocate();
       };
-      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 6000) : null;
-      fetch(url, ctl ? { signal: ctl.signal, headers: { 'Accept': 'application/json' } } : { headers: { 'Accept': 'application/json' } })
-        .then(function (r) {
-          if (timer) clearTimeout(timer);
-          if (!r.ok) throw new Error('nominatim ' + r.status);
-          return r.json();
-        })
-        .then(function (d) { finish(nominatimPlaceName(d, lat, lng)); })
-        .catch(function () {
-          if (timer) clearTimeout(timer);
-          finish(locCoordName(lat, lng));
-        });
+      reverseGeocodeName(lat, lng, finish);
     }, function (err) {
       MLOC.busy = false;
       MLOC.state = 'error';
@@ -3545,6 +3661,56 @@
       }
       renderLocate();
     }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  }
+
+  function startAddNewAtCoords() {
+    var lat = MLOC.lat, lng = MLOC.lng;
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !isFinite(lat) || !isFinite(lng)) {
+      MLOC.skipMatchOnce = true;
+      mainLocate();
+      return;
+    }
+    if (isNoBackend()) {
+      MLOC.busy = true; MLOC.web = true; MLOC.state = 'loading'; MLOC.match = null;
+      MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
+      renderLocate();
+      reverseGeocodeName(lat, lng, function (name) {
+        MLOC.busy = false;
+        MLOC.state = 'empty';
+        MLOC.placeName = name;
+        MLOC.message = '';
+        renderLocate();
+      });
+      return;
+    }
+    MLOC.skipMatchOnce = true;
+    mainLocate();
+  }
+
+  /* 웹(PWA)에서만 앱을 열거나 다시 앞으로 가져왔을 때 조용히 위치를 확인한다 */
+  function quietAutoLocate() {
+    if (window.CW_WEB !== true) return;
+    if (!navigator.geolocation) return;
+    if (meas.open || timeEditOpen) return;
+    var now = Date.now();
+    if (now - lastAutoLocateAt < AUTO_LOCATE_GAP_MS) return;
+    lastAutoLocateAt = now;
+    try {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var lat = pos.coords.latitude;
+        var lng = pos.coords.longitude;
+        rememberCoords(lat, lng);
+        var hit = checkProximity(lat, lng, { quiet: true });
+        if (hit && MLOC.state !== 'idle' && MLOC.state !== 'loading' && !meas.open && !timeEditOpen) {
+          MLOC.busy = false;
+          MLOC.state = 'matched';
+          MLOC.match = { id: hit.ix.id, name: hit.ix.name, d: hit.d };
+          renderLocate();
+        }
+      }, function () {
+        /* 자동 확인 실패(권한 없음·시간 초과)는 조용히 넘어간다 */
+      }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 });
+    } catch (e) {}
   }
 
   function goFindByName() {
@@ -3583,11 +3749,14 @@
     return { g: g, r: r };
   }
 
-  function addPlaceIntersection(placeName, gIn, rIn) {
+  function addPlaceIntersection(placeName, gIn, rIn, latIn, lngIn) {
     var name = String(placeName || '').trim().slice(0, 24);
     if (!name) return;
     var g = parseClamp(gIn, 5, 99, 25);
     var r = parseClamp(rIn, 10, 180, 65);
+    var lat = (typeof latIn === 'number' && isFinite(latIn)) ? latIn : (lastCoords ? lastCoords.lat : MLOC.lat);
+    var lng = (typeof lngIn === 'number' && isFinite(lngIn)) ? lngIn : (lastCoords ? lastCoords.lng : MLOC.lng);
+    var hasGeo = (typeof lat === 'number' && typeof lng === 'number' && isFinite(lat) && isFinite(lng));
     /* 같은 이름의 시뮬레이션 횡단보도가 이미 있으면 새로 만들지 않고 시간만 갱신 */
     var same = null;
     for (var i = 0; i < ixList.length; i++) {
@@ -3607,6 +3776,7 @@
       ixList.sort(function (a, b) { return a.ord - b.ord; });
       store.del(K.sync(item.id));
     }
+    if (hasGeo) { item.lat = lat; item.lng = lng; }
     store.set(K.ix(item.id), JSON.stringify(item));
     selId = item.id;
     store.set(K.sel, selId);
@@ -3640,8 +3810,30 @@
     var body = $('#locBody');
     body.innerHTML = '';
     txt(title, MLOC.state === 'loading' ? '내 위치를 확인하는 중…' :
+      MLOC.state === 'matched' ? '📍 저장된 신호등과 일치' :
       MLOC.state === 'nearby' ? '지금 위치 근처 실시간 교차로' : '지금 위치');
     if (MLOC.state === 'loading') return;
+
+    if (MLOC.state === 'matched' && MLOC.match) {
+      var mm = document.createElement('p');
+      mm.className = 'loc-msg';
+      var mnm = document.createElement('b');
+      mnm.textContent = MLOC.match.name;
+      mm.appendChild(mnm);
+      mm.appendChild(document.createTextNode(' · 지금 위치에서 ' + Math.max(0, Math.round(MLOC.match.d)) + 'm · 저장된 신호등으로 자동 전환했어요.'));
+      body.appendChild(mm);
+      var mh = document.createElement('p');
+      mh.className = 'loc-hint';
+      mh.textContent = '반대편 횡단보도처럼 다른 곳을 새로 등록하려면 아래 버튼을 누른 뒤 이름과 시간을 넣어 주세요.';
+      body.appendChild(mh);
+      var mAdd = document.createElement('button');
+      mAdd.type = 'button';
+      mAdd.className = 'loc-alt';
+      mAdd.textContent = '이 위치에 새 횡단보도 추가';
+      mAdd.addEventListener('click', function () { startAddNewAtCoords(); });
+      body.appendChild(mAdd);
+      return;
+    }
 
     if (MLOC.state === 'nearby') {
       var tip = document.createElement('p');
@@ -3689,7 +3881,7 @@
       add.type = 'button';
       add.className = 'loc-add';
       add.textContent = '이 이름으로 내 횡단보도에 추가';
-      add.addEventListener('click', function () { addPlaceIntersection(MLOC.placeName, ti.g.value, ti.r.value); });
+      add.addEventListener('click', function () { addPlaceIntersection(MLOC.placeName, ti.g.value, ti.r.value, MLOC.lat, MLOC.lng); });
       body.appendChild(add);
       if (MLOC.complete === false) {
         var again = document.createElement('button');
@@ -3720,7 +3912,7 @@
       wadd.type = 'button';
       wadd.className = 'loc-add';
       wadd.textContent = '이 위치로 횡단보도 추가';
-      wadd.addEventListener('click', function () { addPlaceIntersection(MLOC.placeName, wt.g.value, wt.r.value); });
+      wadd.addEventListener('click', function () { addPlaceIntersection(MLOC.placeName, wt.g.value, wt.r.value, MLOC.lat, MLOC.lng); });
       body.appendChild(wadd);
       var wagain = document.createElement('button');
       wagain.type = 'button';
@@ -3763,12 +3955,27 @@
       renderLocate();
       return;
     }
-    MLOC.busy = true; MLOC.web = false; MLOC.state = 'loading'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true;
+    MLOC.busy = true; MLOC.web = false; MLOC.state = 'loading'; MLOC.results = []; MLOC.placeName = ''; MLOC.message = ''; MLOC.complete = true; MLOC.match = null;
     renderLocate();
     unlockAudio(); softClick();
     navigator.geolocation.getCurrentPosition(function (pos) {
-      var lat = pos.coords.latitude.toFixed(6);
-      var lng = pos.coords.longitude.toFixed(6);
+      var latRaw = pos.coords.latitude;
+      var lngRaw = pos.coords.longitude;
+      rememberCoords(latRaw, lngRaw);
+      var skipMatch = MLOC.skipMatchOnce;
+      MLOC.skipMatchOnce = false;
+      if (!skipMatch) {
+        var hit = checkProximity(latRaw, lngRaw, { quiet: false });
+        if (hit) {
+          MLOC.busy = false;
+          MLOC.state = 'matched';
+          MLOC.match = { id: hit.ix.id, name: hit.ix.name, d: hit.d };
+          renderLocate();
+          return;
+        }
+      }
+      var lat = latRaw.toFixed(6);
+      var lng = lngRaw.toFixed(6);
       apiFetch('api/intersections?lat=' + lat + '&lng=' + lng + '&limit=6')
         .then(function (d) {
           MLOC.busy = false;
@@ -3800,6 +4007,7 @@
         });
     }, function () {
       MLOC.busy = false;
+      MLOC.skipMatchOnce = false;
       MLOC.state = 'error';
       MLOC.message = '위치를 받지 못했어요. 위치 권한을 허용해 주세요.';
       renderLocate();
@@ -3846,6 +4054,7 @@
   render();
   setTab(curTab, true);
   liveBoot();
+  if (window.CW_WEB === true) setTimeout(function () { quietAutoLocate(); }, 300);
 
   var lastFrame = 0;
   function loop(ts) {
@@ -3860,10 +4069,14 @@
   document.addEventListener('visibilitychange', function () {
     lastSec = null;
     lastPhase = null;
-    if (!document.hidden) {
-      render();
-      if (interacted) ensureAC();
+    if (document.hidden) { pageHiddenAt = Date.now(); return; }
+    render();
+    if (interacted) ensureAC();
+    if (window.CW_WEB === true && pageHiddenAt && (Date.now() - pageHiddenAt) >= AUTO_LOCATE_GAP_MS &&
+        !meas.open && !timeEditOpen) {
+      quietAutoLocate();
     }
+    pageHiddenAt = 0;
   });
 
   /* 핫플 카드는 7초마다 조용히 돌아갑니다 */
