@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>개인정보처리방침 · 보행자 신호등 타이머</title>
-<meta name="description" content="보행자 신호등 타이머의 개인정보처리방침. 앱은 계정·연락처·광고 식별자를 수집하지 않으며, 설정값은 사용자 기기 안에만 저장됩니다.">
+<meta name="description" content="보행자 신호등 타이머의 개인정보처리방침. 위치는 주변 60m 횡단보도를 찾고 도로명을 확인하는 데만 쓰이며, 신호 시간은 계정·전화번호·이메일·기기 ID 없이 익명으로 공용 DB에 저장됩니다.">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="icons/favicon-32.png">
 <style>
@@ -44,6 +44,9 @@
   a{color:var(--ink);font-weight:700}
   footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink3)}
   code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:rgba(127,127,127,.12);border-radius:5px;padding:1px 5px}
+  .kv{margin:0;display:grid;grid-template-columns:88px 1fr;gap:6px 12px;font-size:13.5px}
+  .kv dt{color:var(--ink3);font-weight:700}
+  .kv dd{margin:0;color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -52,56 +55,91 @@
     <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
     <div>
       <h1>개인정보처리방침</h1>
-      <p class="sub">보행자 신호등 타이머 · 최종 개정 2026년 12월 16일</p>
+      <p class="sub">보행자 신호등 타이머 · 시행일 2026년 12월 19일</p>
     </div>
   </header>
 
-  <p>보행자 신호등 타이머(이하 "앱")는 횡단보도 보행자 신호의 남은 시간을 보여 주고, 지금 걸어가도 되는지 판단을 돕는 도구입니다. 앱은 <strong>회원가입이 없고, 계정·연락처·광고 식별자 등 개인을 식별하는 정보를 수집하지 않습니다.</strong></p>
-
-  <h2>1. 수집하는 정보</h2>
   <div class="card">
-    <span class="tag">수집 없음</span>
+    <dl class="kv">
+      <dt>서비스명</dt><dd>보행자 신호등 타이머</dd>
+      <dt>개발자</dt><dd>카티 (Kati)</dd>
+      <dt>문의</dt><dd><a href="mailto:shjung222222@gmail.com">shjung222222@gmail.com</a></dd>
+      <dt>시행일</dt><dd>2026년 12월 19일</dd>
+    </dl>
+  </div>
+
+  <p>보행자 신호등 타이머(이하 "앱")는 횡단보도 보행자 신호의 남은 시간을 보여 주고, 지금 걸어가도 되는지 판단을 돕고, 직접 잰 신호 시간을 이웃과 함께 쓰는 도구입니다. 앱은 <strong>회원가입이 없고, 이름·전화번호·이메일 같은 계정 정보를 받지 않습니다.</strong> 아래에서 앱이 어떤 정보를 어떻게 쓰는지 알려 드립니다.</p>
+
+  <h2>1. 수집·이용하는 정보</h2>
+  <div class="card">
+    <span class="tag">위치 정보</span>
     <ul>
-      <li>이름·전화번호·이메일·주소 등 개인정보를 받지 않습니다.</li>
-      <li>광고 식별자(IDFA/AAID), 위치 이력, 연락처, 사진에 접근하지 않습니다.</li>
-      <li>분석 도구나 추적 스크립트를 넣지 않았습니다.</li>
+      <li><strong>무엇을:</strong> 기기의 현재 위치(GPS) 좌표를, 앱이 열려 있을 때와 사용자가 <code>내 위치 찾기</code>를 눌렀을 때 받습니다.</li>
+      <li><strong>어디에 쓰나:</strong> 반경 60m 안의 횡단보도를 찾아 자동으로 전환하고 거리를 계산하며, 주변에 등록된 교차로가 없을 때는 도로명·지역명을 확인하기 위해 좌표를 <a href="https://www.openstreetmap.org/" target="_blank" rel="noreferrer">OpenStreetMap</a>의 Nominatim 지명 조회 서비스로 한 번 보냅니다.</li>
+      <li><strong>보관:</strong> 위치 이력으로 따로 저장하거나 계정·이용자와 연결하지 않습니다. 최근 좌표는 같은 횡단보도를 다시 찾는 데만 쓰도록 기기 브라우저 저장소에 잠시(약 2분) 두며, 백그라운드에서 계속 추적하지 않습니다.</li>
+      <li><strong>선택:</strong> 위치 권한을 허용하지 않아도 이름으로 교차로를 찾아 앱의 모든 기능을 쓸 수 있습니다.</li>
     </ul>
   </div>
 
-  <h2>2. 기기에 저장되는 값</h2>
-  <p>앱에서 직접 추가·변경한 값은 <strong>사용자 기기의 브라우저 저장소(localStorage)</strong>에만 저장되며 외부로 전송되지 않습니다.</p>
+  <div class="card">
+    <span class="tag">공용 신호등 시간</span>
+    <ul>
+      <li><strong>무엇을:</strong> 사용자가 <code>⏱ 시간 재기</code>로 직접 잰(또는 직접 입력·수정한) 횡단보도의 신호 시간과 그 위치 좌표입니다. 항목은 <code>id</code>(좌표를 네 자리로 반올림해 만든 익명 키), <code>name</code>(횡단보도 이름), <code>lat</code>, <code>lng</code>(위도·경도), <code>green_sec</code>(파란불 시간), <code>red_sec</code>(빨간불 시간), <code>sync_phase</code>·<code>sync_at</code>(신호를 맞춘 시각), <code>updated_at</code>(갱신 시각)입니다.</li>
+      <li><strong>어디에 저장하나:</strong> 다른 이용자와 같은 신호 시간을 함께 쓰기 위해 <strong>Supabase</strong> 클라우드의 <code>public.crosswalks</code> 테이블에 익명으로 저장됩니다. 같은 위치의 횡단보도는 하나의 기록으로 모입니다.</li>
+      <li><strong>무엇이 없는가:</strong> 회원 계정, 전화번호, 이메일, 이름, 기기 식별자, 광고 ID는 함께 저장하지 않습니다. 누가 재었는지 알 수 있는 정보는 없습니다.</li>
+      <li>공용 DB 연결이 되지 않아도 측정한 시간은 기기에 저장되어 그대로 동작합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <span class="tag">공공데이터</span>
+    <p style="margin-top:0">실시간 신호등 정보를 켜면 행정안전부 한국지역정보개발원 「(전국 통합데이터) 교통안전 신호등 실시간 정보」(공공데이터포털 <a href="https://www.data.go.kr/data/15157604/openapi.do" target="_blank" rel="noreferrer">data.go.kr/15157604</a>)의 공개된 신호 잔여시간만 조회하며, 사용자를 식별하는 값은 주고받지 않습니다. 공공데이터포털 인증키는 앱 서버에만 보관하고 화면에 표시하지 않습니다.</p>
+  </div>
+
+  <h2>2. 기기에만 저장되는 값</h2>
+  <p>직접 추가·변경한 값은 <strong>사용자 기기의 브라우저 저장소(localStorage)</strong>에 저장됩니다.</p>
   <ul>
-    <li>등록한 횡단보도 이름과 보행·대기 신호 시간</li>
-    <li>신호를 직접 맞춘 시각, 걸음 속도, 거리, 화면 설정(소리·큰 글씨·캐릭터 날씨)</li>
+    <li>등록한 횡단보도 이름·보행/대기 시간·좌표, 신호를 맞춘 시각</li>
+    <li>걸음 속도, 횡단보도까지의 거리, 화면 설정(소리·진동·보행약자 모드 등)</li>
     <li>걸음 수와 포인트(화면 시연용 데모 값으로, 현금·상품으로 지급되지 않습니다)</li>
   </ul>
-  <p>앱이나 브라우저의 저장 데이터를 지우면 이 값들도 함께 사라집니다.</p>
+  <p>앱이나 브라우저의 저장 데이터를 지우면 이 값들도 함께 사라집니다. 단, 공용 DB에 이미 올라간 신호 시간은 다른 이용자를 위해 남아 있습니다(아래 5번의 삭제 요청으로 지울 수 있습니다).</p>
 
-  <h2>3. 위치 정보</h2>
-  <p>'내 주변 교차로'를 <strong>누를 때 한 번만</strong> 현재 위치를 받아, 가장 가까운 교차로를 찾는 데 사용합니다. 위치는 저장하지 않고, 백그라운드에서 계속 추적하지 않습니다. 위치 권한을 허용하지 않아도 이름으로 교차로를 찾아 앱을 쓸 수 있습니다.</p>
+  <h2>3. 수집하지 않는 정보</h2>
+  <ul>
+    <li>이름, 전화번호, 이메일, 주소, 계정 로그인 정보</li>
+    <li>연락처, 사진, 통화·문자 기록</li>
+    <li>광고 식별자(IDFA/AAID) 및 제3자 광고·분석(추적) 도구 — 현재 앱에는 광고와 추적 스크립트가 없습니다</li>
+    <li>개인정보를 제3자에게 판매·제공하지 않습니다</li>
+  </ul>
 
-  <h2>4. 실시간 신호 데이터</h2>
-  <p>실시간 신호는 행정안전부 한국지역정보개발원 「(전국 통합데이터) 교통안전 신호등 실시간 정보」(공공데이터포털, <a href="https://www.data.go.kr/data/15157604/openapi.do" target="_blank" rel="noreferrer">data.go.kr/15157604</a>)를 이용합니다. 공개된 신호 잔여시간 정보만 조회하며, 사용자를 식별하는 값은 주고받지 않습니다.</p>
+  <h2>4. 제3자 서비스</h2>
+  <ul>
+    <li><strong>Supabase</strong> — 공용 신호등 시간 저장소(<code>public.crosswalks</code>). 익명 신호 시간과 좌표만 주고받습니다.</li>
+    <li><strong>OpenStreetMap Nominatim</strong> — 위치 좌표로 도로명·지역명을 확인할 때만 좌표를 보냅니다.</li>
+    <li><strong>공공데이터포털(data.go.kr)</strong> — 실시간 신호등 정보 조회(공개 데이터).</li>
+  </ul>
 
-  <h2>5. 공공데이터 인증키</h2>
-  <p>실시간 연동을 켤 때 사용자가 직접 넣은 공공데이터포털 인증키는 <strong>앱 서버에만 저장</strong>되고 화면에 다시 표시되지 않습니다. 웹 버전에서는 실시간 연동을 제공하지 않으므로 인증키를 받지 않습니다.</p>
+  <h2>5. 보관, 삭제 및 이용자 권리</h2>
+  <ul>
+    <li>기기에 저장된 값은 <strong>앱 데이터 삭제</strong> 또는 브라우저 저장소 삭제로 언제든 지울 수 있습니다.</li>
+    <li>공용 DB에 올라간 횡단보도 기록의 삭제를 원하시면 <a href="mailto:shjung222222@gmail.com">shjung222222@gmail.com</a>으로 해당 위치(또는 횡단보도 이름)를 알려 주세요. 확인 후 삭제해 드립니다.</li>
+    <li>앱은 계정을 만들지 않으므로 별도의 회원 탈퇴 절차는 없습니다.</li>
+  </ul>
 
-  <h2>6. 광고와 제3자 제공</h2>
-  <p>현재 앱에는 광고가 없고, 개인정보를 제3자에게 제공·판매하지 않습니다. 나중에 광고나 걸음 수 자동 적립 같은 기능을 붙이면 그 전에 이 방침을 고쳐 알립니다.</p>
+  <h2>6. 아동의 개인정보</h2>
+  <p>앱은 개인을 식별하는 정보를 수집하지 않으며, 아동이 사용해도 수집되는 개인정보가 없습니다.</p>
 
-  <h2>7. 아동의 개인정보</h2>
-  <p>앱은 개인정보를 수집하지 않으므로 아동이 사용해도 수집되는 정보가 없습니다.</p>
+  <h2>7. 안전 안내</h2>
+  <div class="warn">이 앱이 보여 주는 신호 시간은 <strong>참고용</strong>입니다. 직접 잰 시간이나 공용 DB의 시간은 실제 신호와 차이가 날 수 있고, 공공데이터도 처리 지연으로 1~2초 차이가 날 수 있습니다. <strong>길을 건널 때는 언제나 눈앞의 신호등과 차량을 직접 확인하세요.</strong></div>
 
-  <h2>8. 안전 안내</h2>
-  <div class="warn">이 앱이 보여 주는 신호 시간은 참고용입니다. 공공데이터도 처리 지연으로 실제 신호와 1~2초 차이가 날 수 있고, 지역에 따라 제공되지 않습니다. <strong>길을 건널 때는 언제나 눈앞의 신호등과 차량을 직접 확인하세요.</strong></div>
+  <h2>8. 문의</h2>
+  <p>이 방침이나 앱에 대해 궁금한 점은 <a href="mailto:shjung222222@gmail.com">shjung222222@gmail.com</a>으로 알려 주세요.</p>
 
-  <h2>9. 문의</h2>
-  <p>이 방침이나 앱에 대해 궁금한 점은 <a href="https://github.com/shjung222222-svg" target="_blank" rel="noreferrer">github.com/shjung222222-svg</a> 저장소의 이슈로 알려 주세요.</p>
+  <h2>9. 방침의 변경</h2>
+  <p>내용이 바뀌면 이 페이지에 개정 날짜와 함께 올리며, 중요한 변경은 앱 안에서도 알려 드립니다.</p>
 
-  <h2>10. 방침의 변경</h2>
-  <p>내용이 바뀌면 이 페이지에 개정 날짜와 함께 올립니다.</p>
-
-  <footer>보행자 신호등 타이머 · 무료 · 설치 없이 쓰는 웹앱</footer>
+  <footer>보행자 신호등 타이머 · 개발자 카티 · 시행일 2026년 12월 19일</footer>
 </div>
 </body>
 </html>
