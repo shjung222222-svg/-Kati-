@@ -379,6 +379,8 @@
     color:#0A6B3C;background:rgba(14,159,85,.12);border:1.5px solid rgba(14,159,85,.38);
   }
   @media (prefers-color-scheme: dark){.ms-chip{color:#7DF0B0;background:rgba(25,196,108,.14);border-color:rgba(25,196,108,.42)}}
+  .ms-chip.red{color:#A31E22;background:rgba(222,67,72,.10);border-color:rgba(222,67,72,.36)}
+  @media (prefers-color-scheme: dark){.ms-chip.red{color:#FF9A9D;background:rgba(255,123,127,.13);border-color:rgba(255,123,127,.40)}}
   .ms-warn{
     margin:0;padding:10px 12px;border-radius:12px;font-size:12.5px;font-weight:800;line-height:1.5;
     letter-spacing:-.01em;word-break:keep-all;
@@ -392,8 +394,10 @@
     transition:transform .1s ease,filter .12s ease;
   }
   .ms-main.go{background:#0B7A44}
-  .ms-main.stop{background:#C92A2F}
+  .ms-main.stop,.ms-main.red{background:#C92A2F}
   .ms-main:active{transform:scale(.975);filter:brightness(.9)}
+  .ms-start{display:flex;gap:8px}
+  .ms-start .ms-main{flex:1 1 0;min-width:0;padding:18px 8px;font-size:clamp(15px,4.7vw,21px)}
   .ms-acts{display:flex;gap:8px}
   .ms-sub{
     flex:1 1 0;min-height:48px;padding:12px;border-radius:14px;
@@ -1064,11 +1068,14 @@
           <span class="ms-title" id="msTitle">신호 시간 자동 재기</span>
           <span class="ms-steps"><span id="msStepText">1/3</span><span class="ms-pips" aria-hidden="true"><i></i><i></i><i></i></span></span>
         </div>
-        <p class="ms-status"><i class="ms-dot" aria-hidden="true"></i><span id="msStatus">눈앞 신호등이 파란불로 바뀔 때 눌러 주세요.</span></p>
+        <p class="ms-status"><i class="ms-dot" aria-hidden="true"></i><span id="msStatus">눈앞 신호등이 바뀔 때 맞는 색을 눌러 주세요.</span></p>
         <div class="ms-read"><span class="ms-num" id="msNum">0.0</span><span class="ms-unit">초</span></div>
         <div class="ms-chips" id="msChips" hidden><span class="ms-chip" id="msChipG">파란불 0초</span></div>
         <p class="ms-warn" id="msWarn" role="alert" hidden></p>
-        <button class="ms-main go" type="button" id="msMain">🟢 파란불 시작</button>
+        <div class="ms-start" id="msStart">
+          <button class="ms-main go" type="button" id="msMain">🟢 파란불 시작</button>
+          <button class="ms-main red" type="button" id="msMainRed">🔴 빨간불 시작</button>
+        </div>
         <div class="ms-acts">
           <button class="ms-sub" type="button" id="msRestart" hidden>처음부터</button>
           <button class="ms-sub" type="button" id="msCancel">취소</button>
@@ -2792,7 +2799,13 @@
 
   /* ── 메인 화면: 신호 시간 자동 재기 ──────── */
   var MS_QUICK = 3;                  /* 3초 미만은 잘못 누른 것으로 보고 저장하지 않음 */
-  var meas = { open: false, step: 0, ixId: '', startAt: 0, gVal: 0, timer: 0, warn: '' };
+  var meas = { open: false, step: 0, ixId: '', startAt: 0, gVal: 0, rVal: 0, firstPhase: '', timer: 0, warn: '' };
+
+  function msPhaseKo(p) { return p === 'r' ? '빨간불' : '파란불'; }
+  function msOtherPhase(p) { return p === 'r' ? 'g' : 'r'; }
+  function msQuickWarn(sec, curP) {
+    return '아직 ' + sec.toFixed(1) + '초밖에 안 됐어요. ' + msPhaseKo(curP) + '이 ' + msPhaseKo(msOtherPhase(curP)) + '로 바뀌는 순간에 다시 눌러 주세요. 계속 재고 있어요.';
+  }
 
   function msClampRnd(sec, min, max) {
     var n = Math.round(sec);
@@ -2819,27 +2832,41 @@
     if (!pn) return;
     var ix = currentIx();
     var step = meas.step;
-    setAttr(pn, 'data-lamp', step === 1 ? 'green' : (step === 2 ? 'red' : 'idle'));
+    var fp = meas.firstPhase === 'r' ? 'r' : 'g';
+    var curP = step === 1 ? fp : (step === 2 ? msOtherPhase(fp) : '');
+    var nextP = curP ? msOtherPhase(curP) : 'g';
+    setAttr(pn, 'data-lamp', curP === 'g' ? 'green' : (curP === 'r' ? 'red' : 'idle'));
     setAttr(pn, 'data-measuring', (step === 1 || step === 2) ? '1' : '0');
     txt($('#msTitle'), ix ? ix.name + ' · 신호 시간 재기' : '신호 시간 재기');
     txt($('#msStepText'), (step + 1) + '/3');
     $$('.ms-pips i').forEach(function (d, i) {
       d.className = i <= step ? 'on' : '';
     });
-    txt($('#msStatus'), step === 0 ? '눈앞 신호등이 파란불로 바뀔 때 눌러 주세요.'
-      : (step === 1 ? '파란불 측정 중' : '빨간불 측정 중'));
+    txt($('#msStatus'), step === 0 ? '눈앞 신호등이 바뀔 때 맞는 색을 눌러 주세요.'
+      : (msPhaseKo(curP) + ' 측정 중'));
     var num = $('#msNum');
     if (num) num.textContent = step === 0 ? '0.0' : msElapsed().toFixed(1);
     var chips = $('#msChips');
     if (chips) {
-      if (step === 2) { chips.hidden = false; txt($('#msChipG'), '파란불 ' + meas.gVal + '초'); }
+      if (step === 2) {
+        chips.hidden = false;
+        var chip = $('#msChipG');
+        if (chip) {
+          if (fp === 'r') { txt(chip, '빨간불 ' + meas.rVal + '초'); chip.className = 'ms-chip red'; }
+          else { txt(chip, '파란불 ' + meas.gVal + '초'); chip.className = 'ms-chip'; }
+        }
+      }
       else chips.hidden = true;
     }
     var main = $('#msMain');
     if (main) {
-      txt(main, step === 0 ? '🟢 파란불 시작' : (step === 1 ? '🔴 빨간불 바뀜' : '🟢 다시 파란불'));
-      main.className = 'ms-main ' + (step === 1 ? 'stop' : 'go');
+      txt(main, step === 0 ? '🟢 파란불 시작'
+        : (step === 1 ? (nextP === 'r' ? '🔴 빨간불 바뀜' : '🟢 파란불 바뀜')
+          : (nextP === 'g' ? '🟢 다시 파란불' : '🔴 다시 빨간불')));
+      main.className = 'ms-main ' + (nextP === 'r' ? 'stop' : 'go');
     }
+    var mainRed = $('#msMainRed');
+    if (mainRed) mainRed.hidden = step !== 0;
     var rs = $('#msRestart');
     if (rs) rs.hidden = step === 0;
     var wn = $('#msWarn');
@@ -2854,7 +2881,7 @@
     if (!ix || isApiIx(ix)) return;
     if (timeEditOpen) closeTimeEditor();
     msStopTimer();
-    meas.open = true; meas.step = 0; meas.ixId = ix.id; meas.startAt = 0; meas.gVal = 0; meas.warn = '';
+    meas.open = true; meas.step = 0; meas.ixId = ix.id; meas.startAt = 0; meas.gVal = 0; meas.rVal = 0; meas.firstPhase = ''; meas.warn = '';
     var pn = $('#measurePanel');
     if (pn) pn.hidden = false;
     setAttr($('#measureToggle'), 'aria-expanded', 'true');
@@ -2863,7 +2890,7 @@
   }
   function closeMeasure() {
     msStopTimer();
-    meas.open = false; meas.step = 0; meas.ixId = ''; meas.startAt = 0; meas.gVal = 0; meas.warn = '';
+    meas.open = false; meas.step = 0; meas.ixId = ''; meas.startAt = 0; meas.gVal = 0; meas.rVal = 0; meas.firstPhase = ''; meas.warn = '';
     var pn = $('#measurePanel');
     if (pn) pn.hidden = true;
     setAttr($('#measureToggle'), 'aria-expanded', 'false');
@@ -2874,35 +2901,40 @@
     if (!ix || isApiIx(ix) || ix.id !== meas.ixId) { closeMeasure(); return; }
     unlockAudio();
     if (meas.step === 0) {
-      meas.step = 1; meas.startAt = Date.now(); meas.gVal = 0; meas.warn = '';
+      meas.firstPhase = 'g'; meas.step = 1; meas.startAt = Date.now(); meas.gVal = 0; meas.rVal = 0; meas.warn = '';
       msStartTimer(); paintMeasure(); tapPop(); buzz(35);
       return;
     }
+    var fp = meas.firstPhase === 'r' ? 'r' : 'g';
     if (meas.step === 1) {
       var sec = msElapsed();
       if (sec < MS_QUICK) {
-        meas.warn = '아직 ' + sec.toFixed(1) + '초밖에 안 됐어요. 파란불이 빨간불로 바뀌는 순간에 다시 눌러 주세요. 계속 재고 있어요.';
+        meas.warn = msQuickWarn(sec, fp);
         paintMeasure(); softClick(); return;
       }
-      meas.gVal = msClampRnd(sec, 5, 99);
+      if (fp === 'g') meas.gVal = msClampRnd(sec, 5, 99);
+      else meas.rVal = msClampRnd(sec, 10, 180);
       meas.step = 2; meas.startAt = Date.now(); meas.warn = '';
       paintMeasure(); softClick(); buzz(45);
       return;
     }
-    var rsec = msElapsed();
-    if (rsec < MS_QUICK) {
-      meas.warn = '아직 ' + rsec.toFixed(1) + '초밖에 안 됐어요. 빨간불이 파란불로 바뀌는 순간에 다시 눌러 주세요. 계속 재고 있어요.';
+    var sec2 = msElapsed();
+    var curP = msOtherPhase(fp);
+    if (sec2 < MS_QUICK) {
+      meas.warn = msQuickWarn(sec2, curP);
       paintMeasure(); softClick(); return;
     }
+    if (fp === 'g') meas.rVal = msClampRnd(sec2, 10, 180);
+    else meas.gVal = msClampRnd(sec2, 5, 99);
     var gVal = msClampRnd(meas.gVal, 5, 99);
-    var rVal = msClampRnd(rsec, 10, 180);
+    var rVal = msClampRnd(meas.rVal, 10, 180);
     var now = Date.now();
     ix.green = gVal;
     ix.red = rVal;
     store.set(K.ix(ix.id), JSON.stringify(ix));
-    store.set(K.sync(ix.id), JSON.stringify({ p: 'g', t: now }));
+    store.set(K.sync(ix.id), JSON.stringify({ p: fp, t: now }));
     lastSec = null;
-    lastPhase = 'green';
+    lastPhase = fp === 'g' ? 'green' : 'red';
     listEditId = '';
     closeMeasure();
     renderSpot();
@@ -2914,10 +2946,18 @@
     buzz([70, 60, 70]);
     showToast('측정 저장됨: 파란불 ' + gVal + '초 · 빨간불 ' + rVal + '초 (동기화 완료)');
   }
+  function msStartRedTap() {
+    if (!meas.open || meas.step !== 0) return;
+    var ix = currentIx();
+    if (!ix || isApiIx(ix) || ix.id !== meas.ixId) { closeMeasure(); return; }
+    unlockAudio();
+    meas.firstPhase = 'r'; meas.step = 1; meas.startAt = Date.now(); meas.gVal = 0; meas.rVal = 0; meas.warn = '';
+    msStartTimer(); paintMeasure(); tapPop(); buzz(35);
+  }
   function msRestartTap() {
     if (!meas.open) return;
     msStopTimer();
-    meas.step = 0; meas.startAt = 0; meas.gVal = 0; meas.warn = '';
+    meas.step = 0; meas.startAt = 0; meas.gVal = 0; meas.rVal = 0; meas.firstPhase = ''; meas.warn = '';
     paintMeasure(); softClick();
   }
   function msCancelTap() { closeMeasure(); softClick(); }
@@ -2926,6 +2966,7 @@
     softClick();
   });
   $('#msMain').addEventListener('click', msMainTap);
+  $('#msMainRed').addEventListener('click', msStartRedTap);
   $('#msRestart').addEventListener('click', msRestartTap);
   $('#msCancel').addEventListener('click', msCancelTap);
 
