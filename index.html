@@ -2659,7 +2659,7 @@
       : ('보행 ' + p.green + '초 · 대기 ' + p.red + '초'));
     txt($('#heroSub'), p.live ? '실시간 신호'
       : (isApiIx(p.ix) ? ('연결 끊김 · 파란불 ' + p.green + '초 · 빨간불 ' + p.red + '초')
-                        : ('파란불 ' + p.green + '초 · 빨간불 ' + p.red + '초')));
+                        : ('파란불 ' + p.green + '초 · 빨간불 ' + p.red + '초' + (isSharedIx(p.ix) ? ' · 공용 DB 연동' : ''))));
     setAttr($('#heroBadge'), 'data-s', p.live ? 'live' : (isApiIx(p.ix) ? 'stale' : 'sim'));
     txt($('#heroBadgeText'), p.live ? '실시간' : (isApiIx(p.ix) ? '끊김' : '시뮬레이션'));
     setAttr(housing, 'aria-label',
@@ -2781,6 +2781,7 @@
     paintLive();
     softClick();
     showToast(cycleToast(g, r));
+    sharedPush(ix, cycleToast(g, r));
     return true;
   }
   $('#timeEditToggle').addEventListener('click', function () {
@@ -2932,8 +2933,16 @@
     ix.green = gVal;
     ix.red = rVal;
     store.set(K.ix(ix.id), JSON.stringify(ix));
-    attachCoordsToIx(ix);
     store.set(K.sync(ix.id), JSON.stringify({ p: fp, t: now }));
+    var toastBase = '측정 저장됨: 파란불 ' + gVal + '초 · 빨간불 ' + rVal + '초';
+    var sharedSent = false;
+    var pushShared = function () {
+      if (sharedSent || !sharedHasGeo(ix)) return;
+      sharedSent = true;
+      sharedPush(ix, toastBase);
+    };
+    attachCoordsToIx(ix, pushShared);
+    pushShared();
     lastSec = null;
     lastPhase = fp === 'g' ? 'green' : 'red';
     listEditId = '';
@@ -2945,7 +2954,7 @@
     paintLive();
     chimeDingDong();
     buzz([70, 60, 70]);
-    showToast('측정 저장됨: 파란불 ' + gVal + '초 · 빨간불 ' + rVal + '초 (동기화 완료)');
+    showToast(toastBase + ' (동기화 완료)');
   }
   function msStartRedTap() {
     if (!meas.open || meas.step !== 0) return;
@@ -2998,7 +3007,8 @@
       if (ix.api) {
         meta.textContent = '실시간 · ' + (ix.sub ? ix.sub + ' · ' : '') + (ix.api.dirLabel || DIR_LABEL[ix.api.dir] || '방향 자동');
       } else {
-        meta.textContent = (ix.sub ? ix.sub + ' · ' : '') + '파란불 ' + ix.green + '초 · 빨간불 ' + ix.red + '초';
+        meta.textContent = (ix.sub ? ix.sub + ' · ' : '') + '파란불 ' + ix.green + '초 · 빨간불 ' + ix.red + '초' +
+          (isSharedIx(ix) ? ' · 🌐 공유됨' : '');
       }
       main.appendChild(nm);
       main.appendChild(meta);
@@ -3477,6 +3487,265 @@
     return best ? { ix: best, d: bestD } : null;
   }
 
+  /* ── 🌐 Supabase 공용 신호등 DB (PostgREST v1 · fetch 전용, SDK 없음) ── */
+  var SB_URL = 'https://sqfydcdketpodzkbniwz.supabase.co';
+  var SB_KEY = 'sb_publishable_foqkVsRGkyyicoHNWpoklg_7LOK_ESK';
+  var SB_TABLE = SB_URL + '/rest/v1/crosswalks';
+  var SHARED_RADIUS_M = 60;
+
+  /* 공용 DB는 정적 웹(PWA, CW_WEB===true)에서만 쓴다. 미니앱 샌드박스는 외부 fetch 금지 */
+  function sharedEnabled() { return window.CW_WEB === true; }
+
+  /* 좌표 4자리 반올림(~11m 격자) 결정적 id: 같은 횡단보도는 같은 레코드로 모인다 */
+  function sharedIdFor(lat, lng) {
+    return 'cw_' + Math.round(Number(lat) * 10000) + '_' + Math.round(Number(lng) * 10000);
+  }
+  function sharedNum(v) {
+    if (v === null || v === undefined || v === '' || typeof v === 'boolean') return NaN;
+    var n = Number(v);
+    return isFinite(n) ? n : NaN;
+  }
+  function sharedHeaders(extra) {
+    var h = { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
+    if (extra) {
+      for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) h[k] = extra[k];
+    }
+    return h;
+  }
+  function isSharedIx(ix) { return !!(ix && (ix.shared === true || ix.sharedId)); }
+  function sharedHasGeo(ix) {
+    return !!(ix && isFinite(sharedNum(ix.lat)) && isFinite(sharedNum(ix.lng)));
+  }
+  function sharedRowTimings(row) {
+    var g = sharedNum(row && row.green_sec), r = sharedNum(row && row.red_sec);
+    if (!isFinite(g) || !isFinite(r)) return null;
+    return {
+      green: Math.min(99, Math.max(5, Math.round(g))),
+      red: Math.min(180, Math.max(10, Math.round(r)))
+    };
+  }
+  function sharedRowSync(row) {
+    if (!row) return null;
+    var p = (row.sync_phase === 'g' || row.sync_phase === 'r') ? row.sync_phase : null;
+    var t = sharedNum(row.sync_at);
+    if (!p || !isFinite(t) || t <= 0) return null;
+    return { p: p, t: t };
+  }
+  function sharedTs(row) {
+    var t = 0;
+    var sa = sharedNum(row && row.sync_at);
+    if (isFinite(sa) && sa > 0) t = sa;
+    var ua = (row && row.updated_at) ? Date.parse(row.updated_at) : NaN;
+    if (isFinite(ua) && ua > t) t = ua;
+    return t;
+  }
+
+  /* 주변 ±0.001도(~110m) 상자를 조회해 60m 안의 공유 횡단보도를 찾는다. 실패는 조용히 [] */
+  function sharedFetchNearby(lat, lng) {
+    if (!sharedEnabled() || typeof fetch !== 'function') return Promise.resolve([]);
+    var la = sharedNum(lat), ln = sharedNum(lng);
+    if (!isFinite(la) || !isFinite(ln)) return Promise.resolve([]);
+    var D = 0.001;
+    var url = SB_TABLE +
+      '?lat=gte.' + (la - D).toFixed(6) + '&lat=lte.' + (la + D).toFixed(6) +
+      '&lng=gte.' + (ln - D).toFixed(6) + '&lng=lte.' + (ln + D).toFixed(6) +
+      '&select=*&limit=20';
+    var init = { method: 'GET', headers: sharedHeaders({ 'Accept': 'application/json' }) };
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = 0;
+    if (ctl) {
+      init.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 3500);
+    }
+    return fetch(url, init).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error('shared get ' + r.status);
+      return r.json();
+    }).then(function (rows) {
+      if (!Array.isArray(rows)) return [];
+      return rows.filter(function (row) {
+        return !!(row && row.id && typeof row.name === 'string' && row.name.trim() &&
+          isFinite(sharedNum(row.lat)) && isFinite(sharedNum(row.lng)) && sharedRowTimings(row));
+      });
+    }).catch(function (err) {
+      if (timer) clearTimeout(timer);
+      try { if (window.console && console.warn) console.warn('[CW_SHARED] nearby fetch skipped:', err && err.message ? err.message : err); } catch (e) {}
+      return [];
+    });
+  }
+
+  function sharedClosest(rows, lat, lng, maxM) {
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var rlat = sharedNum(row.lat), rlng = sharedNum(row.lng);
+      if (!isFinite(rlat) || !isFinite(rlng)) continue;
+      var d = distMeters(lat, lng, rlat, rlng);
+      if (d <= maxM && d < bestD) { best = row; bestD = d; }
+    }
+    return best ? { row: best, d: bestD } : null;
+  }
+
+  /* 공유 레코드를 로컬 횡단보도로 추가(같은 id가 있으면 재사용) */
+  function sharedAddLocal(row, d) {
+    var tm = sharedRowTimings(row);
+    var rlat = sharedNum(row && row.lat), rlng = sharedNum(row && row.lng);
+    var rname = String((row && row.name) || '').trim().slice(0, 24);
+    if (!tm || !isFinite(rlat) || !isFinite(rlng) || !rname) return null;
+    var sid = String(row.id);
+    var ix = null, i;
+    for (i = 0; i < ixList.length; i++) if (ixList[i].id === sid) { ix = ixList[i]; break; }
+    if (!ix) {
+      var ord = ixList.reduce(function (m, x) { return Math.max(m, x.ord || 0); }, -1) + 1;
+      ix = { id: sid, name: rname, sub: '', green: tm.green, red: tm.red, ord: ord, btn: false };
+      ixList.push(ix);
+      ixList.sort(function (a, b) { return (a.ord || 0) - (b.ord || 0); });
+    }
+    ix.name = rname;
+    ix.shared = true;
+    ix.sharedId = sid;
+    ix.lat = rlat;
+    ix.lng = rlng;
+    ix.green = tm.green;
+    ix.red = tm.red;
+    var sy = sharedRowSync(row);
+    if (sy) store.set(K.sync(ix.id), JSON.stringify(sy));
+    else store.del(K.sync(ix.id));
+    store.set(K.ix(ix.id), JSON.stringify(ix));
+    return ix;
+  }
+
+  /* 로컬에 이미 있는 횡단보도보다 공유 레코드가 새로우면(시간·동기화가 다르면) 갱신 필요 */
+  function sharedIsNewer(row, ix) {
+    if (!row || !ix) return false;
+    var tm = sharedRowTimings(row);
+    if (!tm) return false;
+    var st = sharedTs(row);
+    var local = getSync(ix.id);
+    var lt = local ? local.t : 0;
+    if (!(st > lt)) return false;
+    if (ix.green !== tm.green || ix.red !== tm.red) return true;
+    var sy = sharedRowSync(row);
+    if (sy && (!local || local.p !== sy.p || local.t !== sy.t)) return true;
+    return false;
+  }
+
+  function sharedApplyUpdate(row, ix, opts) {
+    var tm = sharedRowTimings(row);
+    if (!tm || !ix) return false;
+    ix.green = tm.green;
+    ix.red = tm.red;
+    ix.shared = true;
+    ix.sharedId = String(row.id);
+    if (!sharedHasGeo(ix)) {
+      var rlat = sharedNum(row.lat), rlng = sharedNum(row.lng);
+      if (isFinite(rlat) && isFinite(rlng)) { ix.lat = rlat; ix.lng = rlng; }
+    }
+    var sy = sharedRowSync(row);
+    if (sy) store.set(K.sync(ix.id), JSON.stringify(sy));
+    store.set(K.ix(ix.id), JSON.stringify(ix));
+    lastSec = null;
+    lastPhase = null;
+    renderList();
+    renderChips();
+    render();
+    paintLive();
+    if (!(opts && opts.quiet)) {
+      showToast('🌐 공용 신호 시간 업데이트: ' + ix.name + ' (파란불 ' + tm.green + '초 · 빨간불 ' + tm.red + '초)');
+    }
+    return true;
+  }
+
+  function sharedSelect(ix) {
+    if (!ix) return;
+    if (switchToIx(ix)) return;
+    renderList();
+    renderChips();
+    renderSpot();
+    render();
+  }
+
+  /* 위치 기준 공용 조회: 로컬에 없으면 자동 추가·선택, 있으면 더 새로울 때만 갱신 */
+  function sharedLookup(lat, lng, opts) {
+    opts = opts || {};
+    if (!sharedEnabled()) return Promise.resolve(null);
+    return sharedFetchNearby(lat, lng).then(function (rows) {
+      var hit = sharedClosest(rows, lat, lng, MATCH_RADIUS_M);
+      if (!hit) return null;
+      var row = hit.row;
+      var local = nearestSavedIx(lat, lng, MATCH_RADIUS_M);
+      if (local) {
+        var updated = false;
+        if (sharedIsNewer(row, local.ix)) {
+          updated = sharedApplyUpdate(row, local.ix, { quiet: !!opts.quiet });
+        }
+        return { action: updated ? 'updated' : 'local', ix: local.ix, d: local.d, row: row };
+      }
+      var ix = sharedAddLocal(row, hit.d);
+      if (!ix) return null;
+      sharedSelect(ix);
+      showToast('🌐 공유된 신호등 자동 불러옴: ' + ix.name + ' (' + Math.max(0, Math.round(hit.d)) + 'm)');
+      return { action: 'added', ix: ix, d: hit.d, row: row };
+    }).catch(function () { return null; });
+  }
+
+  /* 측정·수정·추가한 횡단보도를 공용 DB에 업서트. 실패해도 로컬 저장은 그대로 둔다 */
+  function sharedPush(ix, baseToast) {
+    if (!sharedEnabled() || !ix || typeof fetch !== 'function') return Promise.resolve(false);
+    var lat = sharedNum(ix.lat), lng = sharedNum(ix.lng);
+    if (!isFinite(lat) || !isFinite(lng)) return Promise.resolve(false);
+    var g = Math.min(99, Math.max(5, Math.round(Number(ix.green))));
+    var r = Math.min(180, Math.max(10, Math.round(Number(ix.red))));
+    if (!isFinite(g) || !isFinite(r)) return Promise.resolve(false);
+    var sy = getSync(ix.id);
+    var payload = {
+      id: sharedIdFor(lat, lng),
+      name: String(ix.name || '').trim().slice(0, 24),
+      lat: lat,
+      lng: lng,
+      green_sec: g,
+      red_sec: r,
+      sync_phase: sy ? sy.p : null,
+      sync_at: sy ? sy.t : null,
+      updated_at: new Date().toISOString()
+    };
+    var init = {
+      method: 'POST',
+      headers: sharedHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify(payload)
+    };
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = 0;
+    if (ctl) {
+      init.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 5000);
+    }
+    return fetch(SB_TABLE, init).then(function (res) {
+      if (timer) clearTimeout(timer);
+      if (!res.ok) throw new Error('shared post ' + res.status);
+      ix.shared = true;
+      ix.sharedId = payload.id;
+      store.set(K.ix(ix.id), JSON.stringify(ix));
+      renderList();
+      render();
+      if (baseToast) showToast(baseToast + ' (공용 공유 완료)');
+      return true;
+    }).catch(function (err) {
+      if (timer) clearTimeout(timer);
+      try { if (window.console && console.warn) console.warn('[CW_SHARED] upload skipped:', err && err.message ? err.message : err); } catch (e) {}
+      return false;
+    });
+  }
+
+  window.CW_SHARED = {
+    enabled: sharedEnabled,
+    idFor: sharedIdFor,
+    fetchNearby: sharedFetchNearby,
+    lookup: sharedLookup,
+    push: sharedPush,
+    SB_URL: SB_URL
+  };
+
   function switchToIx(ix) {
     if (!ix) return false;
     if (selId === ix.id) return false;
@@ -3513,7 +3782,7 @@
   }
 
   /* ⏱ 시간 재기 저장 직후 좌표 붙이기: 최근 GPS가 있으면 바로, 없으면 조용히 한 번 확인 */
-  function attachCoordsToIx(ix) {
+  function attachCoordsToIx(ix, done) {
     if (!ix) return;
     var apply = function (lat, lng) {
       var a = Number(lat), b = Number(lng);
@@ -3521,6 +3790,7 @@
       if (ixList.indexOf(ix) < 0) return false;
       ix.lat = a; ix.lng = b;
       store.set(K.ix(ix.id), JSON.stringify(ix));
+      if (typeof done === 'function') { try { done(ix); } catch (e) {} }
       return true;
     };
     if (lastCoords && (Date.now() - lastCoords.at) <= 120000) {
@@ -3638,6 +3908,8 @@
         MLOC.match = { id: hit.ix.id, name: hit.ix.name, d: hit.d };
         MLOC.placeName = '';
         renderLocate();
+        /* 로컬에 이미 있어도 공유 DB에 더 새로운 값이 있으면 조용히 갱신 */
+        sharedLookup(lat, lng, { quiet: true });
         return;
       }
       var finish = function (name) {
@@ -3647,7 +3919,18 @@
         MLOC.message = '';
         renderLocate();
       };
-      reverseGeocodeName(lat, lng, finish);
+      /* 로컬 60m 안에 없으면 공유 DB(60m) 먼저 확인 → 있으면 자동 추가·선택 */
+      sharedLookup(lat, lng, {}).then(function (res) {
+        if (res && res.action === 'added') {
+          MLOC.busy = false;
+          MLOC.state = 'matched';
+          MLOC.match = { id: res.ix.id, name: res.ix.name, d: res.d };
+          MLOC.placeName = '';
+          renderLocate();
+          return;
+        }
+        reverseGeocodeName(lat, lng, finish);
+      });
     }, function (err) {
       MLOC.busy = false;
       MLOC.state = 'error';
@@ -3707,6 +3990,17 @@
           MLOC.match = { id: hit.ix.id, name: hit.ix.name, d: hit.d };
           renderLocate();
         }
+        /* 공유 DB 확인: 없던 횡단보도면 자동 추가·선택, 있던 곳이면 새 값만 조용히 갱신 */
+        sharedLookup(lat, lng, { quiet: true }).then(function (res) {
+          if (!res) return;
+          if (res.action === 'added' && MLOC.state !== 'idle' && MLOC.state !== 'loading' && !meas.open && !timeEditOpen) {
+            MLOC.busy = false;
+            MLOC.state = 'matched';
+            MLOC.match = { id: res.ix.id, name: res.ix.name, d: res.d };
+            MLOC.placeName = '';
+            renderLocate();
+          }
+        });
       }, function () {
         /* 자동 확인 실패(권한 없음·시간 초과)는 조용히 넘어간다 */
       }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 });
@@ -3795,6 +4089,7 @@
     paintLive();
     softClick();
     showToast(cycleToast(g, r));
+    if (hasGeo) sharedPush(item, cycleToast(g, r));
   }
 
   function renderLocate() {
