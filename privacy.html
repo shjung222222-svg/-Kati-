@@ -55,7 +55,7 @@
     <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
     <div>
       <h1>개인정보처리방침</h1>
-      <p class="sub">보행자 신호등 타이머 · 시행일 2026년 12월 19일</p>
+      <p class="sub">보행자 신호등 타이머 · 시행일 2026년 12월 26일</p>
     </div>
   </header>
 
@@ -64,7 +64,7 @@
       <dt>서비스명</dt><dd>보행자 신호등 타이머</dd>
       <dt>개발자</dt><dd>카티 (Kati)</dd>
       <dt>문의</dt><dd><a href="mailto:shjung222222@gmail.com">shjung222222@gmail.com</a></dd>
-      <dt>시행일</dt><dd>2026년 12월 19일</dd>
+      <dt>시행일</dt><dd>2026년 12월 26일</dd>
     </dl>
   </div>
 
@@ -74,7 +74,7 @@
   <div class="card">
     <span class="tag">위치 정보</span>
     <ul>
-      <li><strong>무엇을:</strong> 기기의 현재 위치(GPS) 좌표를, 앱이 열려 있을 때와 사용자가 <code>내 위치 찾기</code>를 눌렀을 때 받습니다.</li>
+      <li><strong>무엇을:</strong> 기기의 현재 위치(GPS) 좌표를, 위치 권한을 허용한 뒤 앱을 열거나 다시 볼 때, <code>내 주변</code>을 눌렀을 때, <code>신호 재기</code>를 마쳤을 때 받습니다.</li>
       <li><strong>어디에 쓰나:</strong> 반경 60m 안의 횡단보도를 찾아 자동으로 전환하고 거리를 계산하며, 주변에 등록된 교차로가 없을 때는 도로명·지역명을 확인하기 위해 좌표를 <a href="https://www.openstreetmap.org/" target="_blank" rel="noreferrer">OpenStreetMap</a>의 Nominatim 지명 조회 서비스로 한 번 보냅니다.</li>
       <li><strong>보관:</strong> 위치 이력으로 따로 저장하거나 계정·이용자와 연결하지 않습니다. 최근 좌표는 같은 횡단보도를 다시 찾는 데만 쓰도록 기기 브라우저 저장소에 잠시(약 2분) 두며, 백그라운드에서 계속 추적하지 않습니다.</li>
       <li><strong>선택:</strong> 위치 권한을 허용하지 않아도 이름으로 교차로를 찾아 앱의 모든 기능을 쓸 수 있습니다.</li>
@@ -84,7 +84,7 @@
   <div class="card">
     <span class="tag">공용 신호등 시간</span>
     <ul>
-      <li><strong>무엇을:</strong> 사용자가 <code>⏱ 시간 재기</code>로 직접 잰(또는 직접 입력·수정한) 횡단보도의 신호 시간과 그 위치 좌표입니다. 항목은 <code>id</code>(좌표를 네 자리로 반올림해 만든 익명 키), <code>name</code>(횡단보도 이름), <code>lat</code>, <code>lng</code>(위도·경도), <code>green_sec</code>(파란불 시간), <code>red_sec</code>(빨간불 시간), <code>sync_phase</code>·<code>sync_at</code>(신호를 맞춘 시각), <code>updated_at</code>(갱신 시각)입니다.</li>
+      <li><strong>무엇을:</strong> 사용자가 <code>신호 재기</code>로 직접 잰(또는 직접 입력·수정한) 횡단보도의 신호 시간과 그 위치 좌표입니다. 항목은 <code>id</code>(좌표를 네 자리로 반올림해 만든 익명 키), <code>name</code>(횡단보도 이름), <code>lat</code>, <code>lng</code>(위도·경도), <code>green_sec</code>(파란불 시간), <code>red_sec</code>(빨간불 시간), <code>sync_phase</code>·<code>sync_at</code>(신호를 맞춘 시각), <code>updated_at</code>(갱신 시각)입니다.</li>
       <li><strong>어디에 저장하나:</strong> 다른 이용자와 같은 신호 시간을 함께 쓰기 위해 <strong>Supabase</strong> 클라우드의 <code>public.crosswalks</code> 테이블에 익명으로 저장됩니다. 같은 위치의 횡단보도는 하나의 기록으로 모입니다.</li>
       <li><strong>무엇이 없는가:</strong> 회원 계정, 전화번호, 이메일, 이름, 기기 식별자, 광고 ID는 함께 저장하지 않습니다. 누가 재었는지 알 수 있는 정보는 없습니다.</li>
       <li>공용 DB 연결이 되지 않아도 측정한 시간은 기기에 저장되어 그대로 동작합니다.</li>
@@ -93,7 +93,7 @@
 
   <div class="card">
     <span class="tag">공공데이터</span>
-    <p style="margin-top:0">실시간 신호등 정보를 켜면 행정안전부 한국지역정보개발원 「(전국 통합데이터) 교통안전 신호등 실시간 정보」(공공데이터포털 <a href="https://www.data.go.kr/data/15157604/openapi.do" target="_blank" rel="noreferrer">data.go.kr/15157604</a>)의 공개된 신호 잔여시간만 조회하며, 사용자를 식별하는 값은 주고받지 않습니다. 공공데이터포털 인증키는 앱 서버에만 보관하고 화면에 표시하지 않습니다.</p>
+    <p style="margin-top:0">현재 버전은 직접 재거나 공유된 신호 주기로 시간을 계산하며, 공공데이터포털의 실시간 신호 정보를 조회하지 않습니다.</p>
   </div>
 
   <h2>2. 기기에만 저장되는 값</h2>
@@ -101,9 +101,10 @@
   <ul>
     <li>등록한 횡단보도 이름·보행/대기 시간·좌표, 신호를 맞춘 시각</li>
     <li>걸음 속도, 횡단보도까지의 거리, 화면 설정(소리·진동·보행약자 모드 등)</li>
-    <li>걸음 수와 포인트(화면 시연용 데모 값으로, 현금·상품으로 지급되지 않습니다)</li>
   </ul>
   <p>앱이나 브라우저의 저장 데이터를 지우면 이 값들도 함께 사라집니다. 단, 공용 DB에 이미 올라간 신호 시간은 다른 이용자를 위해 남아 있습니다(아래 5번의 삭제 요청으로 지울 수 있습니다).</p>
+
+  <p><strong>공유 링크:</strong> <code>공유하기</code>를 누르면 신호등 이름, 신호 시간, 맞춘 시각이 링크에 담깁니다. 위치 좌표는 담지 않으며, 링크는 사용자가 고른 상대에게만 전달됩니다.</p>
 
   <h2>3. 수집하지 않는 정보</h2>
   <ul>
@@ -117,7 +118,6 @@
   <ul>
     <li><strong>Supabase</strong> — 공용 신호등 시간 저장소(<code>public.crosswalks</code>). 익명 신호 시간과 좌표만 주고받습니다.</li>
     <li><strong>OpenStreetMap Nominatim</strong> — 위치 좌표로 도로명·지역명을 확인할 때만 좌표를 보냅니다.</li>
-    <li><strong>공공데이터포털(data.go.kr)</strong> — 실시간 신호등 정보 조회(공개 데이터).</li>
   </ul>
 
   <h2>5. 보관, 삭제 및 이용자 권리</h2>
@@ -131,7 +131,7 @@
   <p>앱은 개인을 식별하는 정보를 수집하지 않으며, 아동이 사용해도 수집되는 개인정보가 없습니다.</p>
 
   <h2>7. 안전 안내</h2>
-  <div class="warn">이 앱이 보여 주는 신호 시간은 <strong>참고용</strong>입니다. 직접 잰 시간이나 공용 DB의 시간은 실제 신호와 차이가 날 수 있고, 공공데이터도 처리 지연으로 1~2초 차이가 날 수 있습니다. <strong>길을 건널 때는 언제나 눈앞의 신호등과 차량을 직접 확인하세요.</strong></div>
+  <div class="warn">이 앱이 보여 주는 신호 시간은 <strong>참고용</strong>입니다. 직접 잰 시간이나 공용 DB의 시간은 실제 신호와 차이가 날 수 있습니다. <strong>길을 건널 때는 언제나 눈앞의 신호등과 차량을 직접 확인하세요.</strong></div>
 
   <h2>8. 문의</h2>
   <p>이 방침이나 앱에 대해 궁금한 점은 <a href="mailto:shjung222222@gmail.com">shjung222222@gmail.com</a>으로 알려 주세요.</p>
@@ -139,7 +139,7 @@
   <h2>9. 방침의 변경</h2>
   <p>내용이 바뀌면 이 페이지에 개정 날짜와 함께 올리며, 중요한 변경은 앱 안에서도 알려 드립니다.</p>
 
-  <footer>보행자 신호등 타이머 · 개발자 카티 · 시행일 2026년 12월 19일</footer>
+  <footer>보행자 신호등 타이머 · 개발자 카티 · 시행일 2026년 12월 26일</footer>
 </div>
 </body>
 </html>
