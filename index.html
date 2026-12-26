@@ -1226,16 +1226,16 @@
   .big,.big[data-len="1"]{font-size:clamp(136px,46vw,212px)}
   .big[data-len="3"]{font-size:clamp(104px,36vw,172px)}
   .big .unit{font-family:"CW Sans",sans-serif;font-size:26px;font-weight:600;margin-left:12px}
-  .hero-phase{margin:2px 0 0;text-align:center;font-size:28px;font-weight:600;letter-spacing:-.035em;line-height:1.25;text-wrap:balance}
+  .hero-phase{margin:2px 0 0;text-align:center;font-size:28px;font-weight:600;letter-spacing:-.035em;line-height:1.25;word-break:keep-all;text-wrap:pretty}
   .hero[data-phase="none"] .hero-phase{margin-top:10px}
-  .hero-safe{margin-top:8px;font-size:16px;font-weight:400;text-wrap:balance}
+  .hero-safe{margin-top:8px;font-size:16px;font-weight:400;word-break:keep-all;text-wrap:pretty}
   /* 건너는 사람 눈으로 본 횡단보도 */
   .walk{display:block;width:calc(100% + 44px);height:auto;margin:14px -22px 0}
   .walk path{fill:#fff;opacity:.2;transition:opacity .5s ease}
   .walk path.on{opacity:.96}
   .hero:is([data-late="1"],[data-warn="1"]) .walk path{fill:#1D1D1F}
   .hero:is([data-late="1"],[data-warn="1"]) :is(.hero-name,.cap,.big,.unit,.hero-phase,.hero-safe,.btn-flag,.btn-flag b,.badge,.badge[data-s]){color:#1D1D1F}
-  .btn-flag{justify-content:center;border-radius:16px}
+  .btn-flag{justify-content:center;border-radius:16px;word-break:keep-all;text-wrap:pretty}
   .hero-foot{display:flex;gap:8px;margin:12px 0 0}
   .hero[hidden]+.hero-foot{display:none}
   .hero-foot .hero-edit{min-height:50px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:16px}
@@ -1245,13 +1245,13 @@
   .start{padding:0 0 20px}
   .start-field{padding-top:44px}
   .start h2{font-size:36px;letter-spacing:-.045em;line-height:1.2}
-  .start-field p{margin-top:14px;font-size:18px;font-weight:400}
+  .start-field p{margin-top:14px;font-size:18px;font-weight:400;word-break:keep-all;text-wrap:pretty}
   .start-field .walk{margin-top:26px}
   .start ol{margin:12px 0;padding:24px;gap:18px;border-radius:28px;background:var(--surface)}
   .start li{font-size:18px;font-weight:400}
   .start li i{color:var(--ink);font-size:20px;min-width:16px}
   .cta{border-radius:999px;background:var(--ink);color:var(--bg)}
-  .start .cta-sub{font-weight:400;text-wrap:balance}
+  .start .cta-sub{font-weight:400;word-break:keep-all;text-wrap:pretty}
 
   /* 아래 내용: 흰 판, 넓은 여백 */
   .verdict,.card,.controls{margin:12px 0 0;padding:24px;border:0;border-radius:28px;background:var(--surface)}
@@ -1284,6 +1284,40 @@
   @media (prefers-color-scheme:dark){html.a11y{--ink:#fff;--ink-2:#E4E4E8;--ink-3:#C8C8CE;--surface-2:#2C2C2F;--line-2:#77777D}}
   html.a11y .hero-phase{font-size:31px}html.a11y .hero-safe,html.a11y .cap{font-size:20px}html.a11y .sec-title{font-size:25px}
   html.a11y .hero-foot .hero-edit{font-size:17px}
+
+  /* 맞추기 전(신호 맞추기 필요): 신호 판 아래에 맞추기 버튼을 바로 올려 한 화면에 보이게 한다 */
+  .view[data-view="signal"]{display:flex;flex-direction:column}
+  .view[data-view="signal"]>#housing{order:10}
+  .view[data-view="signal"]>.hero-foot{order:14}
+  .view[data-view="signal"]>#timeEditor{order:16}
+  .view[data-view="signal"]>#measurePanel{order:17}
+  .view[data-view="signal"]>#verdict{order:30}
+  .view[data-view="signal"]>#syncCard{order:40}
+  .view[data-view="signal"]>.controls{order:50}
+  .view[data-view="signal"]>.setbox{order:60}
+  .view[data-view="signal"][data-sync-top="1"]>#syncCard,
+  .view[data-view="signal"]:has(>#housing[data-phase="none"])>#syncCard{order:12}
+  .view[data-view="signal"][data-sync-top="1"] .toprow .btn-near{margin-bottom:6px}
+  .view[data-view="signal"][data-sync-top="1"] .toprow .chips{padding-bottom:6px}
+  .view[data-view="signal"][data-sync-top="1"] .hero-foot{margin-top:8px}
+  .view[data-view="signal"][data-sync-top="1"] .hero-foot .hero-edit{min-height:46px}
+  .view[data-view="signal"][data-sync-top="1"] #syncCard{margin-top:12px;padding:16px 22px 18px}
+  .view[data-view="signal"][data-sync-top="1"] #syncCard .sec-title{font-size:20px}
+  .view[data-view="signal"][data-sync-top="1"] #syncCard .sec-note{margin-top:4px;font-size:14px;line-height:1.45}
+  .view[data-view="signal"][data-sync-top="1"] #syncCard .sync-row{margin-top:10px}
+  .view[data-view="signal"][data-sync-top="1"] #syncCard .btn-sync{min-height:56px}
+  .hero[data-phase="none"]{padding-top:12px}
+  .hero[data-phase="none"] .cap{margin-top:10px;font-size:17px}
+  .hero[data-phase="none"] .hero-phase{margin-top:6px;font-size:24px}
+  .hero[data-phase="none"] .hero-safe{margin-top:4px;font-size:15px}
+  .hero[data-phase="none"] .btn-flag{margin-top:8px;padding:8px 12px;font-size:14px}
+  .hero[data-phase="none"] .walk{margin-top:8px;height:80px}
+  .sec-title,.sec-note{word-break:keep-all}
+  html.a11y .hero[data-phase="none"] .cap{font-size:19px}
+  html.a11y .hero[data-phase="none"] .hero-phase{font-size:28px}
+  html.a11y .hero[data-phase="none"] .hero-safe{font-size:19px}
+  html.a11y .view[data-view="signal"][data-sync-top="1"] #syncCard .sec-title{font-size:24px}
+  html.a11y .view[data-view="signal"][data-sync-top="1"] #syncCard .sec-note{font-size:16px}
   @media (max-width:350px){.hero-phase{font-size:25px}.start h2{font-size:31px}}
   @media (max-height:700px){.cap{margin-top:16px}.big,.big[data-len="1"]{font-size:128px}.big[data-len="3"]{font-size:104px}}
   @media (prefers-reduced-motion:reduce){.hero,.walk path{transition:none}}
@@ -1346,7 +1380,7 @@
         <p class="hero-phase" id="housePhase">신호를 맞춰 주세요</p>
         <p class="hero-safe" id="vSafe">참고용이에요. 실제 신호등과 차를 확인하세요</p>
         <div class="btn-flag" id="btnFlag" hidden><span><b>기둥의 보행자 버튼</b>을 눌러야 신호가 바뀝니다</span></div>
-        <svg class="walk" id="walk" viewBox="0 50 360 139" aria-hidden="true" focusable="false"><path d="M-40.0 190.0L400.0 190.0L387.2 173.8L-27.2 173.8Z"/><path d="M-18.7 163.0L378.7 163.0L367.6 149.0L-7.6 149.0Z"/><path d="M-0.2 139.6L360.2 139.6L350.7 127.5L9.3 127.5Z"/><path d="M15.7 119.4L344.3 119.4L336.0 109.0L24.0 109.0Z"/><path d="M29.5 102.0L330.5 102.0L323.3 92.9L36.7 92.9Z"/><path d="M41.4 86.9L318.6 86.9L312.4 79.0L47.6 79.0Z"/><path d="M51.8 73.8L308.2 73.8L302.9 67.0L57.1 67.0Z"/><path d="M60.7 62.5L299.3 62.5L294.7 56.6L65.3 56.6Z"/><path d="M68.4 52.7L291.6 52.7L287.6 47.6L72.4 47.6Z"/></svg>
+        <svg class="walk" id="walk" viewBox="0 50 360 139" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false"><path d="M-40.0 190.0L400.0 190.0L387.2 173.8L-27.2 173.8Z"/><path d="M-18.7 163.0L378.7 163.0L367.6 149.0L-7.6 149.0Z"/><path d="M-0.2 139.6L360.2 139.6L350.7 127.5L9.3 127.5Z"/><path d="M15.7 119.4L344.3 119.4L336.0 109.0L24.0 109.0Z"/><path d="M29.5 102.0L330.5 102.0L323.3 92.9L36.7 92.9Z"/><path d="M41.4 86.9L318.6 86.9L312.4 79.0L47.6 79.0Z"/><path d="M51.8 73.8L308.2 73.8L302.9 67.0L57.1 67.0Z"/><path d="M60.7 62.5L299.3 62.5L294.7 56.6L65.3 56.6Z"/><path d="M68.4 52.7L291.6 52.7L287.6 47.6L72.4 47.6Z"/></svg>
       </section>
       <div class="hero-foot"><span class="sr" id="capR"></span><button class="hero-edit" type="button" id="measureToggle" aria-expanded="false" aria-controls="measurePanel">다시 재기</button><button class="hero-edit" type="button" id="timeEditToggle" aria-expanded="false" aria-controls="timeEditor">시간 수정</button><button class="hero-edit" type="button" id="shareBtn">공유하기</button></div>
 
@@ -2761,6 +2795,7 @@
 
   /* ── render ────────────────────────────── */
   var housing = $('#housing');
+  var signalView = $('.view[data-view="signal"]');
   var lastSec = null, lastPhase = null;
   var timeEditOpen = false, timeEditIx = '';
   var listEditId = '';
@@ -2871,6 +2906,7 @@
     var ko = p.phase === 'green' ? '파란불' : '빨간불';
 
     setAttr(housing, 'data-phase', none ? 'none' : p.phase);
+    setAttr(signalView, 'data-sync-top', none ? '1' : '0');
     setAttr(housing, 'data-est', est ? '1' : '0');
     setAttr(housing, 'data-warn', warn ? '1' : '0');
     setAttr(housing, 'data-late', late ? '1' : '0');
